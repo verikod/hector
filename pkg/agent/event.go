@@ -595,8 +595,9 @@ func (e *Event) TextContent() string {
 
 // Content is a convenience type for building message content.
 type Content struct {
-	Parts []a2a.Part
-	Role  a2a.MessageRole
+	Parts    []a2a.Part
+	Role     a2a.MessageRole
+	Metadata map[string]any
 }
 
 // NewTextContent creates content with a text part.

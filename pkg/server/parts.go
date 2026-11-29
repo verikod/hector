@@ -13,8 +13,9 @@ func toHectorContent(msg *a2a.Message) (*agent.Content, error) {
 	}
 
 	content := &agent.Content{
-		Parts: msg.Parts,
-		Role:  toHectorRole(msg.Role),
+		Parts:    msg.Parts,
+		Role:     toHectorRole(msg.Role),
+		Metadata: msg.Metadata,
 	}
 
 	return content, nil

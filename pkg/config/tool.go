@@ -46,6 +46,10 @@ type ToolConfig struct {
 	// Filter limits which tools are exposed from an MCP server.
 	Filter []string `yaml:"filter,omitempty" json:"filter,omitempty" jsonschema:"title=Filter,description=Limit which tools are exposed from MCP server"`
 
+	// Headers are sent on each HTTP request. A value may contain {metadata:name}
+	// and is filled from the current user message metadata.
+	Headers map[string]string `yaml:"headers,omitempty" json:"headers,omitempty" jsonschema:"title=Headers,description=HTTP headers for the MCP server. Values may use {metadata:name}"`
+
 	// Function-specific configuration
 	// Handler is the function name (for type: function).
 	Handler string `yaml:"handler,omitempty" json:"handler,omitempty" jsonschema:"title=Handler,description=Function name (for type=function)"`

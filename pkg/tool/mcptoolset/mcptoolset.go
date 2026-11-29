@@ -60,6 +60,9 @@ type Config struct {
 	// Filter limits which tools are exposed.
 	Filter []string
 
+	// Headers are sent on each HTTP request. Values may contain {metadata:name}.
+	Headers map[string]string
+
 	// MaxRetries for HTTP requests (default: 3).
 	MaxRetries int
 
@@ -71,14 +74,23 @@ type Config struct {
 type Toolset struct {
 	cfg Config
 
-	mu         sync.Mutex
-	client     *client.Client     // For stdio transport
-	httpClient *httpclient.Client // For HTTP transports
-	sessionID  string             // For streamable-http transport
-	sessionMu  sync.RWMutex
-	tools      []tool.Tool
-	connected  bool
-	filterSet  map[string]bool
+	mu           sync.Mutex
+	client       *client.Client     // For stdio transport
+	httpClient   *httpclient.Client // For HTTP transports
+	sessionID    string             // For streamable-http transport
+	sessionMu    sync.RWMutex
+	httpMu       sync.Mutex
+	httpSessions map[string]*httpAuth
+	tools        []tool.Tool
+	connected    bool
+	filterSet    map[string]bool
+}
+
+// httpAuth is one MCP HTTP session for a resolved URL and caller.
+type httpAuth struct {
+	sessionID string
+	tools     []tool.Tool
+	ready     bool
 }
 
 // New creates a new MCP toolset.
@@ -116,6 +128,15 @@ func (t *Toolset) Name() string {
 
 // Tools returns the available tools, connecting lazily if needed.
 func (t *Toolset) Tools(ctx agent.ReadonlyContext) ([]tool.Tool, error) {
+	if t.cfg.Command == "" && t.cfg.Transport != "stdio" {
+		url, headers, ok := t.resolve(ctx)
+		if !ok {
+			slog.Warn("MCP tools are unavailable until the user message includes the configured values", "name", t.cfg.Name)
+			return nil, nil
+		}
+		return t.ensureHTTP(ctx, url, headers)
+	}
+
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
@@ -246,17 +267,63 @@ func (t *Toolset) connectStdio(ctx context.Context) error {
 	return nil
 }
 
+func (t *Toolset) ensureHTTP(ctx agent.ReadonlyContext, url string, headers map[string]string) ([]tool.Tool, error) {
+	sess := t.authSession(url, headers)
+	t.mu.Lock()
+	if !sess.ready {
+		if err := t.connectAuthorized(ctx, sess, url, headers); err != nil {
+			t.mu.Unlock()
+			return nil, err
+		}
+	}
+	tools := sess.tools
+	t.mu.Unlock()
+	return tools, nil
+}
+
+func (t *Toolset) authSession(url string, headers map[string]string) *httpAuth {
+	key := sessionKey(url, headers)
+	t.httpMu.Lock()
+	defer t.httpMu.Unlock()
+	if t.httpClient == nil {
+		t.httpClient = httpclient.New(
+			httpclient.WithHTTPClient(&http.Client{Timeout: 120 * time.Second}),
+			httpclient.WithMaxRetries(t.cfg.MaxRetries),
+			httpclient.WithBaseDelay(2*time.Second),
+		)
+	}
+	if t.httpSessions == nil {
+		t.httpSessions = map[string]*httpAuth{}
+	}
+	sess := t.httpSessions[key]
+	if sess == nil {
+		sess = &httpAuth{}
+		t.httpSessions[key] = sess
+	}
+	return sess
+}
+
 // connectHTTP connects using Hector's httpclient for HTTP transports.
 func (t *Toolset) connectHTTP(ctx context.Context) error {
-	// Create HTTP client with retry/backoff
-	t.httpClient = httpclient.New(
-		httpclient.WithHTTPClient(&http.Client{Timeout: 30 * time.Second}),
-		httpclient.WithMaxRetries(t.cfg.MaxRetries),
-		httpclient.WithBaseDelay(2*time.Second),
-	)
+	if t.httpClient == nil {
+		t.httpClient = httpclient.New(
+			httpclient.WithHTTPClient(&http.Client{Timeout: 120 * time.Second}),
+			httpclient.WithMaxRetries(t.cfg.MaxRetries),
+			httpclient.WithBaseDelay(2*time.Second),
+		)
+	}
+	sess := &httpAuth{}
+	if err := t.connectAuthorized(ctx, sess, t.cfg.URL, t.cfg.Headers); err != nil {
+		return err
+	}
+	t.tools = sess.tools
+	t.sessionID = sess.sessionID
+	t.connected = true
+	return nil
+}
 
-	// Initialize MCP connection
-	initResp, err := t.makeHTTPRequest(ctx, "initialize", map[string]any{
+func (t *Toolset) connectAuthorized(ctx context.Context, sess *httpAuth, url string, headers map[string]string) error {
+	initResp, err := t.makeHTTPRequest(ctx, sess, url, headers, "initialize", map[string]any{
 		"protocolVersion": "2024-11-05",
 		"clientInfo": map[string]any{
 			"name":    "hector",
@@ -272,8 +339,7 @@ func (t *Toolset) connectHTTP(ctx context.Context) error {
 		return fmt.Errorf("MCP init error: %s", initResp.Error.Message)
 	}
 
-	// List tools
-	listResp, err := t.makeHTTPRequest(ctx, "tools/list", nil)
+	listResp, err := t.makeHTTPRequest(ctx, sess, url, headers, "tools/list", nil)
 	if err != nil {
 		return fmt.Errorf("failed to list tools: %w", err)
 	}
@@ -324,12 +390,12 @@ func (t *Toolset) connectHTTP(ctx context.Context) error {
 		})
 	}
 
-	t.tools = tools
-	t.connected = true
+	sess.tools = tools
+	sess.ready = true
 
 	slog.Info("Connected to MCP server (HTTP)",
 		"name", t.cfg.Name,
-		"url", t.cfg.URL,
+		"url", url,
 		"transport", t.cfg.Transport,
 		"tools", len(tools),
 	)
@@ -359,7 +425,7 @@ type jsonRPCError struct {
 
 // makeHTTPRequest sends a JSON-RPC request over HTTP.
 // Uses Hector's httpclient with retry/backoff for rate limit handling.
-func (t *Toolset) makeHTTPRequest(ctx context.Context, method string, params any) (*jsonRPCResponse, error) {
+func (t *Toolset) makeHTTPRequest(ctx context.Context, sess *httpAuth, url string, headers map[string]string, method string, params any) (*jsonRPCResponse, error) {
 	req := jsonRPCRequest{
 		JSONRPC: "2.0",
 		ID:      1,
@@ -372,20 +438,19 @@ func (t *Toolset) makeHTTPRequest(ctx context.Context, method string, params any
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", t.cfg.URL, strings.NewReader(string(body)))
+	httpReq, err := http.NewRequestWithContext(ctx, "POST", url, strings.NewReader(string(body)))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "application/json, text/event-stream")
+	for key, value := range headers {
+		httpReq.Header.Set(key, value)
+	}
 
-	// Add session ID if we have one (for streamable-http transport)
-	t.sessionMu.RLock()
-	sessionID := t.sessionID
-	t.sessionMu.RUnlock()
-	if sessionID != "" {
-		httpReq.Header.Set("mcp-session-id", sessionID)
+	if sess != nil && sess.sessionID != "" {
+		httpReq.Header.Set("mcp-session-id", sess.sessionID)
 	}
 
 	// Use Hector's httpclient with retry/backoff
@@ -408,10 +473,8 @@ func (t *Toolset) makeHTTPRequest(ctx context.Context, method string, params any
 		"content_type", httpResp.Header.Get("Content-Type"))
 
 	// Extract session ID from response header (for streamable-http transport)
-	if newSessionID := httpResp.Header.Get("mcp-session-id"); newSessionID != "" {
-		t.sessionMu.Lock()
-		t.sessionID = newSessionID
-		t.sessionMu.Unlock()
+	if newSessionID := httpResp.Header.Get("mcp-session-id"); newSessionID != "" && sess != nil {
+		sess.sessionID = newSessionID
 	}
 
 	if httpResp.StatusCode != http.StatusOK {
@@ -614,7 +677,20 @@ func (w *mcpToolWrapper) callHTTP(ctx tool.Context, args map[string]any) (map[st
 		bgCtx = ctx
 	}
 
-	resp, err := w.toolset.makeHTTPRequest(bgCtx, "tools/call", map[string]any{
+	url, headers, ok := w.toolset.resolve(ctx)
+	if !ok {
+		return nil, fmt.Errorf("MCP call is missing the signed-in user")
+	}
+	sess := w.toolset.authSession(url, headers)
+	w.toolset.mu.Lock()
+	if !sess.ready {
+		if err := w.toolset.connectAuthorized(bgCtx, sess, url, headers); err != nil {
+			w.toolset.mu.Unlock()
+			return nil, fmt.Errorf("MCP call failed: %w", err)
+		}
+	}
+	w.toolset.mu.Unlock()
+	resp, err := w.toolset.makeHTTPRequest(bgCtx, sess, url, headers, "tools/call", map[string]any{
 		"name":      w.name,
 		"arguments": args,
 	})

@@ -28,6 +28,7 @@ type MCPBuilder struct {
 	transport string
 	filter    []string
 	env       map[string]string
+	headers   map[string]string
 }
 
 // NewMCP creates a new MCP toolset builder.
@@ -121,6 +122,7 @@ func (b *MCPBuilder) Build() (*mcptoolset.Toolset, error) {
 		}
 		cfg.URL = b.url
 		cfg.Transport = b.transport
+		cfg.Headers = b.headers
 
 	case "stdio":
 		if b.command == "" {
@@ -167,6 +169,7 @@ func MCPFromConfig(name string, cfg *config.ToolConfig) *MCPBuilder {
 	b.args = cfg.Args
 	b.env = cfg.Env
 	b.filter = cfg.Filter
+	b.headers = cfg.Headers
 
 	if cfg.Transport != "" {
 		b.transport = cfg.Transport
