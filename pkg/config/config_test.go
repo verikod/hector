@@ -378,9 +378,11 @@ func TestWaitDoesNotRequireApproval(t *testing.T) {
 }
 
 func TestDatetimeDoesNotRequireApproval(t *testing.T) {
-	cfg := &config.ToolConfig{Type: config.ToolTypeFunction, Handler: "datetime"}
-	cfg.SetDefaults()
-	if cfg.NeedsApproval() {
-		t.Fatal("datetime required approval")
+	for _, handler := range []string{"datetime", "calendar"} {
+		cfg := &config.ToolConfig{Type: config.ToolTypeFunction, Handler: handler}
+		cfg.SetDefaults()
+		if cfg.NeedsApproval() {
+			t.Fatalf("%s required approval", handler)
+		}
 	}
 }

@@ -139,7 +139,7 @@ func createFunctionToolset(name string, cfg *config.ToolConfig) (tool.Toolset, e
 	case "wait":
 		t, err = waittool.New()
 
-	case "datetime":
+	case "datetime", "calendar":
 		t, err = datetimetool.New()
 
 	case "todo_write":

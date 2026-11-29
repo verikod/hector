@@ -121,7 +121,7 @@ func (c *ToolConfig) SetDefaults() {
 			case "web_request":
 				// External requests: require approval (high risk)
 				c.RequireApproval = BoolPtr(true)
-			case "web_fetch", "web_search", "grep_search", "todo_write", "wait", "datetime":
+			case "web_fetch", "web_search", "grep_search", "todo_write", "wait", "datetime", "calendar":
 				// Read-only or safe operations: no approval needed
 				c.RequireApproval = BoolPtr(false)
 			default:
@@ -246,12 +246,12 @@ func GetDefaultToolConfigs() map[string]*ToolConfig {
 			RequireApproval: BoolPtr(false),
 			Description:     "Wait before the next step. Wait before continuing. Use this when you need to pause and retry a slow or in-progress operation.",
 		},
-		"datetime": {
+		"calendar": {
 			Type:            ToolTypeFunction,
-			Handler:         "datetime",
+			Handler:         "calendar",
 			Enabled:         BoolPtr(true),
 			RequireApproval: BoolPtr(false),
-			Description:     "Current date and time in the user's browser timezone, or in a timezone the user names.",
+			Description:     "Calendar in the user's browser timezone: today, add or subtract days, weeks, months, and years, weekday names, the length of a stay, and the week around a date.",
 		},
 
 		// Task management tools

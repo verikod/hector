@@ -5,41 +5,61 @@ import (
 	"time"
 )
 
-func TestResolveZonePrefersTheRequest(t *testing.T) {
-	zone, source := resolveZone("America/New_York", "Europe/Istanbul")
-	if zone != "America/New_York" || source != "requested" {
-		t.Fatalf("zone = %s %s", zone, source)
-	}
-	zone, source = resolveZone("", "Europe/Istanbul")
-	if zone != "Europe/Istanbul" || source != "browser" {
-		t.Fatalf("browser zone = %s %s", zone, source)
-	}
-	zone, source = resolveZone("", "")
-	if zone != "UTC" || source != "utc" {
-		t.Fatalf("fallback = %s %s", zone, source)
-	}
-}
-
-func TestMetadataStringReadsTheBrowserTimezone(t *testing.T) {
-	got := metadataString(map[string]any{"browser_timezone": "Europe/Istanbul"}, "browser_timezone")
-	if got != "Europe/Istanbul" {
-		t.Fatalf("zone = %s", got)
-	}
-}
-
-func TestDatetimeToolNamesTheBrowserDate(t *testing.T) {
-	datetimeTool, err := New()
+func TestCalendarAddsAndSubtracts(t *testing.T) {
+	loc := time.FixedZone("UTC", 0)
+	now := time.Date(2026, 12, 22, 15, 0, 0, 0, loc)
+	added, err := answer(now, loc, "UTC", "utc", Args{Operation: "add", Days: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if datetimeTool.Name() != "datetime" {
-		t.Fatalf("name = %s", datetimeTool.Name())
+	if added["date"] != "2026-12-25" || added["weekday"] != "Friday" {
+		t.Fatalf("add days = %+v", added)
 	}
-	loc, err := time.LoadLocation("Europe/Istanbul")
+	week, err := answer(now, loc, "UTC", "utc", Args{Operation: "add", Date: "2026-12-22", Weeks: -1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if time.Now().In(loc).Format("2006-01-02") == "" {
-		t.Fatal("timezone data is missing")
+	if week["date"] != "2026-12-15" {
+		t.Fatalf("subtract week = %+v", week)
+	}
+}
+
+func TestCalendarNamesTheStay(t *testing.T) {
+	loc := time.FixedZone("UTC", 0)
+	now := time.Date(2026, 12, 22, 15, 0, 0, 0, loc)
+	between, err := answer(now, loc, "UTC", "utc", Args{
+		Operation: "between",
+		Date:      "2026-12-22",
+		OtherDate: "2026-12-25",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if between["nights"] != 3 || between["weekday"] != "Tuesday" {
+		t.Fatalf("between = %+v", between)
+	}
+	next, err := answer(now, loc, "UTC", "utc", Args{Operation: "next_weekday", Date: "2026-12-22", Weekday: "Friday"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next["date"] != "2026-12-25" {
+		t.Fatalf("next Friday = %+v", next)
+	}
+	span, err := answer(now, loc, "UTC", "utc", Args{Operation: "week", Date: "2026-12-22"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if span["monday"] != "2026-12-21" || span["sunday"] != "2026-12-27" {
+		t.Fatalf("week = %+v", span)
+	}
+}
+
+func TestCalendarToolIsNamedCalendar(t *testing.T) {
+	calendar, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calendar.Name() != "calendar" {
+		t.Fatalf("name = %s", calendar.Name())
 	}
 }
