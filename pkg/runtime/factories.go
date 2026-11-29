@@ -14,6 +14,7 @@ import (
 	"github.com/verikod/hector/pkg/tool/commandtool"
 	"github.com/verikod/hector/pkg/tool/filetool"
 	"github.com/verikod/hector/pkg/tool/todotool"
+	"github.com/verikod/hector/pkg/tool/waittool"
 	"github.com/verikod/hector/pkg/tool/webtool"
 )
 
@@ -133,6 +134,9 @@ func createFunctionToolset(name string, cfg *config.ToolConfig) (tool.Toolset, e
 	case "web_search":
 		// Use defaults
 		t, err = webtool.NewWebSearch(nil)
+
+	case "wait":
+		t, err = waittool.New()
 
 	case "todo_write":
 		// TodoManager is stateless - create a new one for each toolset

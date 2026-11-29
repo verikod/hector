@@ -239,6 +239,13 @@ func GetDefaultToolConfigs() map[string]*ToolConfig {
 			// Note: Approval defaults are set in SetDefaults() - requires approval by default
 		},
 
+		"wait": {
+			Type:        ToolTypeFunction,
+			Handler:     "wait",
+			Enabled:     BoolPtr(true),
+			Description: "Wait before the next step. Wait before continuing. Use this when you need to pause and retry a slow or in-progress operation.",
+		},
+
 		// Task management tools
 		"todo_write": {
 			Type:        ToolTypeFunction,
