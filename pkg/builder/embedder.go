@@ -63,8 +63,8 @@ func NewEmbedder(providerType string) *EmbedderBuilder {
 		b.baseURL = "http://localhost:11434"
 		b.dimension = 768
 	case "cohere":
-		b.model = "embed-english-v3.0"
-		b.dimension = 1024
+		b.model = "embed-v5.0-fast"
+		b.dimension = 2048
 	}
 
 	return b

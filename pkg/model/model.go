@@ -89,10 +89,52 @@ type Request struct {
 	SystemInstruction string
 }
 
+// DefaultTemperature is used when a model has temperature enabled but no value set.
+const DefaultTemperature = 0.7
+
+// ResolveTemperature decides the temperature value a provider should send.
+//
+// The model switch is temperatureEnabled. A request may override it with
+// Config.TemperatureEnabled. False omits the parameter for every provider.
+// True sends the request value, then the model value, then DefaultTemperature.
+// A nil switch sends a value only when the request or the model sets one.
+func ResolveTemperature(modelEnabled *bool, modelTemperature *float64, req *GenerateConfig) *float64 {
+	enabled := modelEnabled
+	var requestTemperature *float64
+	if req != nil {
+		if req.TemperatureEnabled != nil {
+			enabled = req.TemperatureEnabled
+		}
+		requestTemperature = req.Temperature
+	}
+
+	if enabled != nil && !*enabled {
+		return nil
+	}
+	if requestTemperature != nil {
+		value := *requestTemperature
+		return &value
+	}
+	if modelTemperature != nil {
+		value := *modelTemperature
+		return &value
+	}
+	if enabled != nil && *enabled {
+		value := DefaultTemperature
+		return &value
+	}
+	return nil
+}
+
 // GenerateConfig contains configuration for generation.
 type GenerateConfig struct {
 	// Temperature controls randomness (0-2).
 	Temperature *float64
+
+	// TemperatureEnabled controls whether Temperature is sent to the provider.
+	// False omits the parameter. True sends Temperature, or DefaultTemperature when unset.
+	// Nil sends Temperature only when a value is set on the model or this request.
+	TemperatureEnabled *bool
 
 	// MaxTokens limits the response length.
 	MaxTokens *int
@@ -147,6 +189,12 @@ func (c *GenerateConfig) Clone() *GenerateConfig {
 	if c.Temperature != nil {
 		temp := *c.Temperature
 		clone.Temperature = &temp
+	}
+
+	// Deep copy TemperatureEnabled (pointer)
+	if c.TemperatureEnabled != nil {
+		enabled := *c.TemperatureEnabled
+		clone.TemperatureEnabled = &enabled
 	}
 
 	// Deep copy MaxTokens (pointer)

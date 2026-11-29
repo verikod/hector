@@ -24,7 +24,7 @@ type LLMConfig struct {
 	// Provider type (anthropic, openai, gemini, ollama).
 	Provider LLMProvider `yaml:"provider,omitempty" json:"provider,omitempty" jsonschema:"title=Provider,description=LLM provider,enum=anthropic,enum=openai,enum=gemini,enum=ollama,default=anthropic"`
 
-	// Model name (e.g., "claude-sonnet-4-20250514", "gpt-4o").
+	// Model name (e.g., "claude-sonnet-5-5", "gpt-6.2-sol").
 	Model string `yaml:"model,omitempty" json:"model,omitempty" jsonschema:"title=Model,description=Model identifier"`
 
 	// APIKey for authentication. Supports ${VAR} expansion.
@@ -33,8 +33,14 @@ type LLMConfig struct {
 	// BaseURL overrides the default API endpoint.
 	BaseURL string `yaml:"base_url,omitempty" json:"base_url,omitempty" jsonschema:"title=Base URL,description=Custom base URL for API endpoint"`
 
-	// Temperature for generation (0.0 - 1.0).
-	Temperature *float64 `yaml:"temperature,omitempty" json:"temperature,omitempty" jsonschema:"title=Temperature,description=Sampling temperature,minimum=0,maximum=2,default=0.7"`
+	// Temperature for generation (0.0 - 2.0).
+	// Omitted unless TemperatureEnabled is true, or this value is set while the switch is unset.
+	Temperature *float64 `yaml:"temperature,omitempty" json:"temperature,omitempty" jsonschema:"title=Temperature,description=Sampling temperature sent when the switch is on or when a value is set and the switch is omitted,minimum=0,maximum=2"`
+
+	// TemperatureEnabled controls whether temperature is included in provider requests.
+	// False omits the parameter even when Temperature is set. True sends Temperature,
+	// or 0.7 when Temperature is unset. Nil sends Temperature only when it is set.
+	TemperatureEnabled *bool `yaml:"temperature_enabled,omitempty" json:"temperature_enabled,omitempty" jsonschema:"title=Temperature Enabled,description=Send the temperature parameter. Turn off for models that reject it."`
 
 	// MaxTokens limits response length.
 	MaxTokens int `yaml:"max_tokens,omitempty" json:"max_tokens,omitempty" jsonschema:"title=Max Tokens,description=Maximum tokens to generate,minimum=1,default=4096"`
@@ -67,13 +73,13 @@ func (c *LLMConfig) SetDefaults() {
 	if c.Model == "" {
 		switch c.Provider {
 		case LLMProviderAnthropic:
-			c.Model = "claude-haiku-4-5"
+			c.Model = "claude-haiku-5-5"
 		case LLMProviderOpenAI:
-			c.Model = "gpt-5"
+			c.Model = "gpt-6.2-sol"
 		case LLMProviderGemini:
-			c.Model = "gemini-2.5-pro"
+			c.Model = "gemini-4-hydrogen"
 		case LLMProviderOllama:
-			c.Model = "qwen3"
+			c.Model = "qwen3.8"
 		}
 	}
 
@@ -82,11 +88,9 @@ func (c *LLMConfig) SetDefaults() {
 		c.APIKey = getAPIKeyFromEnv(c.Provider)
 	}
 
-	// Default temperature
-	if c.Temperature == nil {
-		temp := 0.7
-		c.Temperature = &temp
-	}
+	// Temperature is not defaulted. Leaving it unset omits the parameter,
+	// which models such as current OpenAI reasoning models require.
+	// Set temperature_enabled: true to send 0.7 when no value is configured.
 
 	// Default max tokens
 	// NOTE: We do NOT set a default here anymore.

@@ -543,6 +543,9 @@ func WithAnthropic(acfg anthropic.Config) Option {
 		if acfg.Temperature != nil {
 			cfg.Temperature = acfg.Temperature
 		}
+		if acfg.TemperatureEnabled != nil {
+			cfg.TemperatureEnabled = acfg.TemperatureEnabled
+		}
 		if acfg.BaseURL != "" {
 			cfg.BaseURL = acfg.BaseURL
 		}
@@ -573,6 +576,9 @@ func WithOpenAI(ocfg openai.Config) Option {
 		if ocfg.Temperature != nil {
 			cfg.Temperature = ocfg.Temperature
 		}
+		if ocfg.TemperatureEnabled != nil {
+			cfg.TemperatureEnabled = ocfg.TemperatureEnabled
+		}
 		if ocfg.BaseURL != "" {
 			cfg.BaseURL = ocfg.BaseURL
 		}
@@ -600,8 +606,11 @@ func WithGemini(gcfg gemini.Config) Option {
 		if gcfg.MaxTokens > 0 {
 			cfg.MaxTokens = gcfg.MaxTokens
 		}
-		if gcfg.Temperature > 0 {
-			cfg.Temperature = &gcfg.Temperature
+		if gcfg.Temperature != nil {
+			cfg.Temperature = gcfg.Temperature
+		}
+		if gcfg.TemperatureEnabled != nil {
+			cfg.TemperatureEnabled = gcfg.TemperatureEnabled
 		}
 
 		b.cfg.LLMs["default"] = cfg
@@ -626,6 +635,9 @@ func WithOllama(ocfg ollama.Config) Option {
 		}
 		if ocfg.Temperature != nil {
 			cfg.Temperature = ocfg.Temperature
+		}
+		if ocfg.TemperatureEnabled != nil {
+			cfg.TemperatureEnabled = ocfg.TemperatureEnabled
 		}
 		if ocfg.NumPredict != nil {
 			cfg.MaxTokens = *ocfg.NumPredict

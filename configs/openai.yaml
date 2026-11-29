@@ -1,16 +1,19 @@
 llms:
   default:
     provider: openai
-    model: gpt-4o
+    model: gpt-6.2-sol
     api_key: ${OPENAI_API_KEY}
     max_tokens: 4096
+    # Current OpenAI models often reject temperature. Set
+    # temperature_enabled: false, or omit temperature, when they do.
+    temperature_enabled: true
     temperature: 0.7
 
-# For reasoning models (o1, o3, o4, gpt-5) enable thinking:
+# For a smaller high-volume model:
 # llms:
 #   default:
 #     provider: openai
-#     model: o3-mini
+#     model: gpt-6-luna
 #     api_key: ${OPENAI_API_KEY}
 #     max_tokens: 8192
 #     thinking:

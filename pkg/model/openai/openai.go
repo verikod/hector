@@ -31,7 +31,7 @@ import (
 
 const (
 	defaultBaseURL = "https://api.openai.com/v1"
-	defaultModel   = "gpt-5"
+	defaultModel   = "gpt-6.2-sol"
 	defaultTimeout = 120 * time.Second
 
 	// Reasoning effort thresholds
@@ -66,6 +66,7 @@ type Config struct {
 	Model               string
 	MaxTokens           int
 	Temperature         *float64
+	TemperatureEnabled  *bool
 	BaseURL             string
 	Timeout             time.Duration
 	MaxRetries          int
@@ -123,6 +124,7 @@ type Client struct {
 	maxTokens           int
 	maxToolOutputLength int
 	temperature         *float64
+	temperatureEnabled  *bool
 	enableReasoning     bool
 	reasoningBudget     int
 }
@@ -175,6 +177,7 @@ func New(cfg Config) (*Client, error) {
 		maxTokens:           maxTokens,
 		maxToolOutputLength: cfg.MaxToolOutputLength,
 		temperature:         cfg.Temperature,
+		temperatureEnabled:  cfg.TemperatureEnabled,
 		enableReasoning:     cfg.EnableReasoning,
 		reasoningBudget:     reasoningBudget,
 	}, nil
@@ -647,11 +650,10 @@ func (c *Client) buildRequest(req *model.Request, stream bool) *responsesRequest
 		apiReq.MaxOutputTokens = &c.maxTokens
 	}
 
-	// Set temperature (only for non-reasoning models)
-	if !enableReasoning && !c.isReasoningModel() {
-		if c.temperature != nil {
-			apiReq.Temperature = c.temperature
-		}
+	// Temperature is a model setting, not a model-name lookup.
+	// Reasoning models that reject the parameter set temperature_enabled: false.
+	if temp := model.ResolveTemperature(c.temperatureEnabled, c.temperature, req.Config); temp != nil {
+		apiReq.Temperature = temp
 	}
 
 	// Enable reasoning for supported models
@@ -1074,22 +1076,14 @@ func (c *Client) extractReasoningFromOutput(item outputItem) string {
 }
 
 // isReasoningModel checks if the current model supports reasoning.
+// GPT-5 and GPT-6 ids use a dot, so the family prefix is "gpt-5" and "gpt-6", not "gpt-5-".
 func (c *Client) isReasoningModel() bool {
 	modelLower := strings.ToLower(c.modelName)
-
-	// Check exact matches
-	if modelLower == "o1" || modelLower == "o3" || modelLower == "o4" || modelLower == "gpt-5" {
-		return true
-	}
-
-	// Check prefixes
-	reasoningPrefixes := []string{"o1-", "o3-", "o4-", "gpt-5-"}
-	for _, prefix := range reasoningPrefixes {
-		if strings.HasPrefix(modelLower, prefix) {
+	for _, prefix := range []string{"o1", "o3", "o4", "gpt-5", "gpt-6"} {
+		if modelLower == prefix || strings.HasPrefix(modelLower, prefix) {
 			return true
 		}
 	}
-
 	return false
 }
 

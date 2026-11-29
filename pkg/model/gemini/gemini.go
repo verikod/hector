@@ -25,14 +25,17 @@ type Config struct {
 	// APIKey is the Google AI API key.
 	APIKey string
 
-	// Model is the model name (e.g., "gemini-2.0-flash", "gemini-1.5-pro").
+	// Model is the model name (e.g., "gemini-4-hydrogen", "gemini-4-carbon").
 	Model string
 
 	// MaxTokens limits the response length.
 	MaxTokens int
 
-	// Temperature controls randomness (0-2).
-	Temperature float64
+	// Temperature controls randomness (0-2). Nil omits the parameter unless TemperatureEnabled is true.
+	Temperature *float64
+
+	// TemperatureEnabled controls whether temperature is sent.
+	TemperatureEnabled *bool
 
 	// TopP controls nucleus sampling.
 	TopP float64
@@ -46,9 +49,11 @@ type Config struct {
 
 // geminiModel implements model.LLM for Gemini.
 type geminiModel struct {
-	client *genai.Client
-	name   string
-	config Config
+	client             *genai.Client
+	name               string
+	config             Config
+	temperature        *float64
+	temperatureEnabled *bool
 }
 
 // New creates a new Gemini model instance.
@@ -57,7 +62,7 @@ func New(cfg Config) (model.LLM, error) {
 		return nil, fmt.Errorf("API key is required")
 	}
 	if cfg.Model == "" {
-		cfg.Model = "gemini-2.0-flash"
+		cfg.Model = "gemini-4-hydrogen"
 	}
 
 	// Use context.Background() for initialization - constructors shouldn't require context
@@ -69,9 +74,11 @@ func New(cfg Config) (model.LLM, error) {
 	}
 
 	return &geminiModel{
-		client: client,
-		name:   cfg.Model,
-		config: cfg,
+		client:             client,
+		name:               cfg.Model,
+		config:             cfg,
+		temperature:        cfg.Temperature,
+		temperatureEnabled: cfg.TemperatureEnabled,
 	}, nil
 }
 
@@ -429,9 +436,6 @@ func (m *geminiModel) buildConfig(cfg *model.GenerateConfig, systemInstruction *
 
 	// Apply config overrides
 	if cfg != nil {
-		if cfg.Temperature != nil {
-			config.Temperature = genai.Ptr(float32(*cfg.Temperature))
-		}
 		if cfg.MaxTokens != nil {
 			config.MaxOutputTokens = int32(*cfg.MaxTokens)
 		}
@@ -470,8 +474,8 @@ func (m *geminiModel) buildConfig(cfg *model.GenerateConfig, systemInstruction *
 	}
 
 	// Apply defaults from model config
-	if config.Temperature == nil && m.config.Temperature > 0 {
-		config.Temperature = genai.Ptr(float32(m.config.Temperature))
+	if temp := model.ResolveTemperature(m.temperatureEnabled, m.temperature, cfg); temp != nil {
+		config.Temperature = genai.Ptr(float32(*temp))
 	}
 	if config.MaxOutputTokens == 0 && m.config.MaxTokens > 0 {
 		config.MaxOutputTokens = int32(m.config.MaxTokens)

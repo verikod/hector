@@ -37,7 +37,8 @@ LLM provider configurations. Each key is a unique LLM name.
 | `model` | string | _(provider default)_ | - | Model identifier |
 | `api_key` | string | - | - | API key for authentication (use `${ENV_VAR}`) |
 | `base_url` | string | - | - | Custom base URL for API endpoint |
-| `temperature` | number | `0.7` | min: 0, max: 2 | Sampling temperature |
+| `temperature` | number | _(omitted)_ | min: 0, max: 2 | Sampling temperature. Sent when `temperature_enabled` is true, or when this value is set and the switch is omitted. |
+| `temperature_enabled` | boolean | _(unset)_ | - | Send the temperature parameter. Set false for models that reject it, including most current OpenAI models. True sends `temperature`, or `0.7` when no value is set. |
 | `max_tokens` | integer | _(provider default)_ | min: 0 | Maximum tokens to generate. 0 means use provider default. |
 | `max_tool_output_length` | integer | `0` | min: 0 | Maximum output length for tools tokens to avoid context length error |
 | `thinking` | object | - | - | Extended thinking configuration (Claude) |

@@ -27,7 +27,7 @@ type EmbedderConfig struct {
 	// Model is the embedding model name.
 	// OpenAI: "text-embedding-3-small", "text-embedding-3-large"
 	// Ollama: "nomic-embed-text", "all-minilm:l6-v2"
-	// Cohere: "embed-english-v3.0", "embed-multilingual-v3.0", "embed-v4.0"
+	// Cohere: "embed-v5.0-pro", "embed-v5.0-fast", "embed-v4.0"
 	Model string `yaml:"model,omitempty"`
 
 	// APIKey for the embedding provider (OpenAI and Cohere require this).
@@ -86,7 +86,7 @@ func (c *EmbedderConfig) SetDefaults() {
 		case "ollama":
 			c.Model = "nomic-embed-text"
 		case "cohere":
-			c.Model = "embed-english-v3.0"
+			c.Model = "embed-v5.0-fast"
 		default:
 			c.Model = "nomic-embed-text"
 		}
@@ -129,6 +129,8 @@ func (c *EmbedderConfig) SetDefaults() {
 				c.Dimension = 1024
 			case "embed-english-light-v3.0", "embed-multilingual-light-v3.0":
 				c.Dimension = 384
+			case "embed-v5.0-pro", "embed-v5.0-fast":
+				c.Dimension = 2048
 			case "embed-v4.0":
 				c.Dimension = 1536 // Default for v4, can be overridden with output_dimension
 			default:

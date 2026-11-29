@@ -29,6 +29,7 @@ export interface LLMConfig {
   api_key?: string;
   base_url?: string;
   temperature?: number;
+  temperature_enabled?: boolean;
   max_tokens?: number;
   max_tool_output_length?: number;
   thinking?: {

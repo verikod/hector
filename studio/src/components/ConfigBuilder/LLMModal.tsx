@@ -9,47 +9,44 @@ const LLM_PROVIDERS = [
     { value: 'ollama', label: 'Ollama' },
 ];
 
-// Popular models per provider - users can also type custom model names
+// Current text models for agents. Users can still type any model id.
+// Sources checked 2026-11-29:
+// OpenAI https://developers.openai.com/api/docs/models
+// Anthropic https://platform.claude.com/docs/en/models/overview
+// Gemini https://ai.google.dev/gemini-api/docs/models
+// Ollama https://ollama.com/library
 const PROVIDER_MODELS: Record<string, Array<{ value: string; label: string }>> = {
     openai: [
-        { value: 'gpt-5.2', label: 'GPT-5.2' },
-        { value: 'gpt-5', label: 'GPT-5' },
-        { value: 'gpt-5-codex', label: 'GPT-5 Codex' },
-        { value: 'o3', label: 'o3' },
-        { value: 'o3-mini', label: 'o3 Mini' },
-        { value: 'o1', label: 'o1' },
-        { value: 'o1-pro', label: 'o1 Pro' },
-        { value: 'o1-mini', label: 'o1 Mini' },
-        { value: 'gpt-4o', label: 'GPT-4o' },
-        { value: 'gpt-4o-mini', label: 'GPT-4o Mini' },
+        { value: 'gpt-6.2-astra', label: 'GPT-6.2 Astra' },
+        { value: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' },
+        { value: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' },
+        { value: 'gpt-6-luna', label: 'GPT-6 Luna' },
+        { value: 'gpt-5.4', label: 'GPT-5.4' },
+        { value: 'gpt-5.4-mini', label: 'GPT-5.4 mini' },
     ],
     anthropic: [
-        { value: 'claude-opus-4.5-20251124', label: 'Claude Opus 4.5' },
-        { value: 'claude-sonnet-4.5-20250929', label: 'Claude Sonnet 4.5' },
-        { value: 'claude-haiku-4.5-20251015', label: 'Claude Haiku 4.5' },
-        { value: 'claude-sonnet-4-20250514', label: 'Claude Sonnet 4' },
-        { value: 'claude-3-5-sonnet-20241022', label: 'Claude 3.5 Sonnet' },
-        { value: 'claude-3-5-haiku-20241022', label: 'Claude 3.5 Haiku' },
+        { value: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
+        { value: 'claude-fable-5-2', label: 'Claude Fable 5.2' },
+        { value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
+        { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
     ],
     gemini: [
-        { value: 'gemini-3-flash', label: 'Gemini 3 Flash' },
-        { value: 'gemini-3-pro', label: 'Gemini 3 Pro' },
-        { value: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
-        { value: 'gemini-2.0-flash-thinking-exp', label: 'Gemini 2.0 Flash Thinking' },
-        { value: 'gemini-1.5-pro', label: 'Gemini 1.5 Pro' },
-        { value: 'gemini-1.5-flash', label: 'Gemini 1.5 Flash' },
+        { value: 'gemini-4-carbon', label: 'Gemini 4 Carbon' },
+        { value: 'gemini-4-neon', label: 'Gemini 4 Neon' },
+        { value: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen' },
+        { value: 'gemini-4-argon', label: 'Gemini 4 Argon' },
+        { value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
+        { value: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash' },
+        { value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite' },
     ],
     ollama: [
-        { value: 'llama3.3', label: 'Llama 3.3' },
-        { value: 'llama3.2', label: 'Llama 3.2' },
-        { value: 'llama4', label: 'Llama 4' },
-        { value: 'deepseek-r1', label: 'DeepSeek R1' },
+        { value: 'qwen3.8', label: 'Qwen 3.8' },
+        { value: 'qwen3.5', label: 'Qwen 3.5' },
+        { value: 'gemma4', label: 'Gemma 4' },
+        { value: 'gemma3', label: 'Gemma 3' },
+        { value: 'gpt-oss', label: 'gpt-oss' },
         { value: 'qwen3', label: 'Qwen 3' },
-        { value: 'qwen2.5-coder', label: 'Qwen 2.5 Coder' },
-        { value: 'mistral', label: 'Mistral' },
-        { value: 'phi4', label: 'Phi 4' },
-        { value: 'codellama', label: 'Code Llama' },
-        { value: 'gemma2', label: 'Gemma 2' },
+        { value: 'llama4', label: 'Llama 4' },
     ],
 };
 
@@ -79,6 +76,7 @@ export const LLMModal: React.FC<LLMModalProps> = ({
     const [model, setModel] = useState('');
     const [apiKey, setApiKey] = useState('');
     const [baseUrl, setBaseUrl] = useState('');
+    const [temperatureEnabled, setTemperatureEnabled] = useState(false);
     const [temperature, setTemperature] = useState('');
     const [maxTokens, setMaxTokens] = useState('');
     const [maxToolOutputLength, setMaxToolOutputLength] = useState('');
@@ -95,7 +93,10 @@ export const LLMModal: React.FC<LLMModalProps> = ({
                 setModel(editConfig.model || '');
                 setApiKey(editConfig.api_key || '');
                 setBaseUrl(editConfig.base_url || '');
-                setTemperature(editConfig.temperature?.toString() || '');
+                setTemperatureEnabled(
+                    editConfig.temperature_enabled ?? editConfig.temperature !== undefined
+                );
+                setTemperature(editConfig.temperature?.toString() ?? '');
                 setMaxTokens(editConfig.max_tokens?.toString() || '');
                 setMaxToolOutputLength(editConfig.max_tool_output_length?.toString() || '');
                 setThinkingEnabled(editConfig.thinking?.enabled || false);
@@ -106,6 +107,7 @@ export const LLMModal: React.FC<LLMModalProps> = ({
                 setModel('');
                 setApiKey('');
                 setBaseUrl('');
+                setTemperatureEnabled(false);
                 setTemperature('');
                 setMaxTokens('');
                 setMaxToolOutputLength('');
@@ -122,7 +124,8 @@ export const LLMModal: React.FC<LLMModalProps> = ({
             model: model || undefined,
             api_key: apiKey || undefined,
             base_url: baseUrl || undefined,
-            temperature: temperature ? parseFloat(temperature) : undefined,
+            temperature_enabled: temperatureEnabled,
+            temperature: temperatureEnabled && temperature !== '' ? parseFloat(temperature) : undefined,
             max_tokens: maxTokens ? parseInt(maxTokens) : undefined,
             max_tool_output_length: maxToolOutputLength ? parseInt(maxToolOutputLength) : undefined,
         };
@@ -184,7 +187,7 @@ export const LLMModal: React.FC<LLMModalProps> = ({
                     value={model}
                     onChange={setModel}
                     options={PROVIDER_MODELS[provider] || []}
-                    placeholder="e.g., gpt-4o, claude-sonnet-4-20250514"
+                    placeholder="e.g., gpt-6.2-sol, claude-sonnet-5-5"
                 />
             </FormField>
 
@@ -215,14 +218,23 @@ export const LLMModal: React.FC<LLMModalProps> = ({
                         />
                     </FormField>
 
-                    <FormField label="Temperature" hint="0.0 to 2.0, controls randomness">
-                        <TextInput
-                            value={temperature}
-                            onChange={setTemperature}
-                            placeholder="e.g., 0.7"
-                            type="number"
+                    <div className="space-y-3">
+                        <ToggleInput
+                            checked={temperatureEnabled}
+                            onChange={setTemperatureEnabled}
+                            label="Send temperature"
                         />
-                    </FormField>
+                        {temperatureEnabled && (
+                            <FormField label="Temperature" hint="0.0 to 2.0. Leave empty to use 0.7.">
+                                <TextInput
+                                    value={temperature}
+                                    onChange={setTemperature}
+                                    placeholder="e.g., 0.7"
+                                    type="number"
+                                />
+                            </FormField>
+                        )}
+                    </div>
 
                     <FormField label="Max Tokens" hint="Maximum response length">
                         <TextInput

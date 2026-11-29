@@ -31,13 +31,13 @@ import (
 
 const (
 	defaultBaseURL   = "http://localhost:11434"
-	defaultModel     = "qwen3"
+	defaultModel     = "qwen3.8"
 	defaultTimeout   = 300 * time.Second // Ollama can be slow for first request
 	defaultKeepAlive = "5m"
 )
 
 // thinkingModels contains model patterns that support thinking.
-var thinkingModels = []string{"qwen3", "deepseek-r1", "deepseek-v3", "gpt-oss"}
+var thinkingModels = []string{"qwen3", "gemma4", "deepseek-r1", "deepseek-v3", "gpt-oss"}
 
 // excludedModels contains model patterns that don't support thinking despite matching patterns.
 var excludedModels = []string{"qwen3-coder", "qwen2-coder"}
@@ -50,11 +50,14 @@ type Config struct {
 	// BaseURL is the Ollama server URL (default: http://localhost:11434)
 	BaseURL string
 
-	// Model is the model name (e.g., "llama3.2", "mistral", "codellama")
+	// Model is the model name (e.g., "qwen3.8", "gemma4", "llama4")
 	Model string
 
 	// Temperature controls randomness (0-2)
 	Temperature *float64
+
+	// TemperatureEnabled controls whether temperature is sent.
+	TemperatureEnabled *bool
 
 	// TopP for nucleus sampling
 	TopP *float64
@@ -125,6 +128,7 @@ type Client struct {
 	baseURL             string
 	modelName           string
 	temperature         *float64
+	temperatureEnabled  *bool
 	topP                *float64
 	topK                *int
 	numPredict          *int
@@ -175,6 +179,7 @@ func New(cfg Config) (*Client, error) {
 		baseURL:             baseURL,
 		modelName:           modelName,
 		temperature:         cfg.Temperature,
+		temperatureEnabled:  cfg.TemperatureEnabled,
 		topP:                cfg.TopP,
 		topK:                cfg.TopK,
 		numPredict:          cfg.NumPredict,
@@ -510,10 +515,8 @@ func (c *Client) buildRequest(req *model.Request, stream bool) *chatRequest {
 	// Build options
 	options := make(map[string]any)
 
-	if c.temperature != nil {
-		options["temperature"] = *c.temperature
-	} else if req.Config != nil && req.Config.Temperature != nil {
-		options["temperature"] = *req.Config.Temperature
+	if temp := model.ResolveTemperature(c.temperatureEnabled, c.temperature, req.Config); temp != nil {
+		options["temperature"] = *temp
 	}
 
 	if c.topP != nil {

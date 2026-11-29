@@ -26,11 +26,11 @@ const EMBEDDING_PROVIDER_MODELS: Record<string, Array<{ value: string; label: st
         { value: 'bge-m3', label: 'bge-m3 (multilingual)' },
     ],
     cohere: [
+        { value: 'embed-v5.0-pro', label: 'embed-v5.0-pro (multimodal, 2048d)' },
+        { value: 'embed-v5.0-fast', label: 'embed-v5.0-fast (multimodal, 2048d)' },
         { value: 'embed-v4.0', label: 'embed-v4.0 (multimodal, 1536d)' },
         { value: 'embed-english-v3.0', label: 'embed-english-v3.0 (1024d)' },
         { value: 'embed-multilingual-v3.0', label: 'embed-multilingual-v3.0 (1024d)' },
-        { value: 'embed-english-light-v3.0', label: 'embed-english-light-v3.0 (384d)' },
-        { value: 'embed-multilingual-light-v3.0', label: 'embed-multilingual-light-v3.0 (384d)' },
     ],
 };
 

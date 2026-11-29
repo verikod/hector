@@ -32,7 +32,7 @@ const (
 	defaultBaseURL   = "https://api.anthropic.com"
 	apiVersion       = "2023-06-01"
 	betaThinking     = "interleaved-thinking-2025-05-14"
-	defaultModel     = "claude-haiku-4-5"
+	defaultModel     = "claude-haiku-5-5"
 	defaultMaxTokens = 4096
 	defaultTimeout   = 120 * time.Second
 
@@ -46,6 +46,7 @@ type Config struct {
 	Model               string
 	MaxTokens           int
 	Temperature         *float64
+	TemperatureEnabled  *bool
 	BaseURL             string
 	Timeout             time.Duration
 	MaxRetries          int
@@ -64,6 +65,7 @@ type Client struct {
 	maxTokens           int
 	maxToolOutputLength int
 	temperature         *float64
+	temperatureEnabled  *bool
 	enableThinking      bool
 	thinkingBudget      int
 }
@@ -118,6 +120,7 @@ func New(cfg Config) (*Client, error) {
 		maxTokens:           maxTokens,
 		maxToolOutputLength: cfg.MaxToolOutputLength,
 		temperature:         cfg.Temperature,
+		temperatureEnabled:  cfg.TemperatureEnabled,
 		enableThinking:      cfg.EnableThinking,
 		thinkingBudget:      thinkingBudget,
 	}, nil
@@ -422,11 +425,12 @@ func (c *Client) buildRequest(req *model.Request, stream bool) *apiRequest {
 		Stream:    stream,
 	}
 
-	// Set temperature
+	// Extended thinking requires temperature 1. Otherwise the model switch decides.
 	if thinkingEnabled {
-		apiReq.Temperature = thinkingTemperature
-	} else if c.temperature != nil {
-		apiReq.Temperature = *c.temperature
+		temp := thinkingTemperature
+		apiReq.Temperature = &temp
+	} else if temp := model.ResolveTemperature(c.temperatureEnabled, c.temperature, req.Config); temp != nil {
+		apiReq.Temperature = temp
 	}
 
 	// Enable thinking if configured
@@ -665,7 +669,7 @@ type apiRequest struct {
 	Model        string            `json:"model"`
 	Messages     []apiMessage      `json:"messages"`
 	MaxTokens    int               `json:"max_tokens"`
-	Temperature  float64           `json:"temperature,omitempty"`
+	Temperature  *float64          `json:"temperature,omitempty"`
 	Stream       bool              `json:"stream"`
 	System       string            `json:"system,omitempty"`
 	Tools        []apiTool         `json:"tools,omitempty"`

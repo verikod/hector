@@ -18,7 +18,7 @@ import (
 // Example:
 //
 //	llm, err := builder.NewLLM("openai").
-//	    Model("gpt-4o-mini").
+//	    Model("gpt-6.2-sol").
 //	    APIKeyFromEnv("OPENAI_API_KEY").
 //	    Temperature(0.7).
 //	    MaxTokens(4000).
@@ -29,6 +29,7 @@ type LLMBuilder struct {
 	apiKey              string
 	baseURL             string
 	temperature         *float64
+	temperatureEnabled  *bool
 	maxTokens           int
 	timeout             time.Duration
 	maxRetries          int
@@ -44,7 +45,7 @@ type LLMBuilder struct {
 // Example:
 //
 //	llm, err := builder.NewLLM("anthropic").
-//	    Model("claude-sonnet-4-20250514").
+//	    Model("claude-sonnet-5-5").
 //	    APIKeyFromEnv("ANTHROPIC_API_KEY").
 //	    Build()
 func NewLLM(providerType string) *LLMBuilder {
@@ -57,15 +58,15 @@ func NewLLM(providerType string) *LLMBuilder {
 	// Set provider-specific defaults
 	switch providerType {
 	case "openai":
-		b.model = "gpt-4o-mini"
+		b.model = "gpt-6.2-sol"
 		b.baseURL = "https://api.openai.com/v1"
 	case "anthropic":
-		b.model = "claude-sonnet-4-20250514"
+		b.model = "claude-sonnet-5-5"
 		b.baseURL = "https://api.anthropic.com"
 	case "gemini":
-		b.model = "gemini-2.0-flash"
+		b.model = "gemini-4-hydrogen"
 	case "ollama":
-		b.model = "qwen3"
+		b.model = "qwen3.8"
 		b.baseURL = "http://localhost:11434"
 	}
 
@@ -125,6 +126,13 @@ func (b *LLMBuilder) Temperature(temp float64) *LLMBuilder {
 	return b
 }
 
+// TemperatureEnabled controls whether temperature is sent to the provider.
+// False omits the parameter even when Temperature is set.
+func (b *LLMBuilder) TemperatureEnabled(enabled bool) *LLMBuilder {
+	b.temperatureEnabled = &enabled
+	return b
+}
+
 // MaxTokens sets the maximum output tokens.
 //
 // Example:
@@ -180,7 +188,7 @@ func (b *LLMBuilder) MaxRetries(max int) *LLMBuilder {
 // Example:
 //
 //	builder.NewLLM("anthropic").
-//	    Model("claude-sonnet-4-20250514").
+//	    Model("claude-sonnet-5-5").
 //	    EnableThinking(true).
 //	    ThinkingBudget(10000)
 func (b *LLMBuilder) EnableThinking(enable bool) *LLMBuilder {
@@ -223,13 +231,14 @@ func (b *LLMBuilder) Build() (model.LLM, error) {
 	switch b.providerType {
 	case "openai":
 		cfg := openai.Config{
-			APIKey:      b.apiKey,
-			Model:       b.model,
-			MaxTokens:   b.maxTokens,
-			Temperature: b.temperature,
-			BaseURL:     b.baseURL,
-			Timeout:     b.timeout,
-			MaxRetries:  b.maxRetries,
+			APIKey:             b.apiKey,
+			Model:              b.model,
+			MaxTokens:          b.maxTokens,
+			Temperature:        b.temperature,
+			TemperatureEnabled: b.temperatureEnabled,
+			BaseURL:            b.baseURL,
+			Timeout:            b.timeout,
+			MaxRetries:         b.maxRetries,
 		}
 		if b.enableThinking {
 			cfg.EnableReasoning = true
@@ -239,13 +248,14 @@ func (b *LLMBuilder) Build() (model.LLM, error) {
 
 	case "anthropic":
 		cfg := anthropic.Config{
-			APIKey:      b.apiKey,
-			Model:       b.model,
-			MaxTokens:   b.maxTokens,
-			Temperature: b.temperature,
-			BaseURL:     b.baseURL,
-			Timeout:     b.timeout,
-			MaxRetries:  b.maxRetries,
+			APIKey:             b.apiKey,
+			Model:              b.model,
+			MaxTokens:          b.maxTokens,
+			Temperature:        b.temperature,
+			TemperatureEnabled: b.temperatureEnabled,
+			BaseURL:            b.baseURL,
+			Timeout:            b.timeout,
+			MaxRetries:         b.maxRetries,
 		}
 		if b.enableThinking {
 			cfg.EnableThinking = true
@@ -254,23 +264,21 @@ func (b *LLMBuilder) Build() (model.LLM, error) {
 		return anthropic.New(cfg)
 
 	case "gemini":
-		var temp float64
-		if b.temperature != nil {
-			temp = *b.temperature
-		}
 		return gemini.New(gemini.Config{
 			APIKey:              b.apiKey,
 			Model:               b.model,
 			MaxTokens:           b.maxTokens,
-			Temperature:         temp,
+			Temperature:         b.temperature,
+			TemperatureEnabled:  b.temperatureEnabled,
 			MaxToolOutputLength: b.maxToolOutputLength,
 		})
 
 	case "ollama":
 		cfg := ollama.Config{
-			Model:       b.model,
-			BaseURL:     b.baseURL,
-			Temperature: b.temperature,
+			Model:              b.model,
+			BaseURL:            b.baseURL,
+			Temperature:        b.temperature,
+			TemperatureEnabled: b.temperatureEnabled,
 		}
 		if b.maxTokens > 0 {
 			cfg.NumPredict = &b.maxTokens
@@ -314,6 +322,7 @@ func LLMFromConfig(cfg *config.LLMConfig) *LLMBuilder {
 	b.apiKey = cfg.APIKey
 	b.maxTokens = cfg.MaxTokens
 	b.temperature = cfg.Temperature
+	b.temperatureEnabled = cfg.TemperatureEnabled
 	b.maxToolOutputLength = cfg.MaxToolOutputLength
 
 	if cfg.BaseURL != "" {

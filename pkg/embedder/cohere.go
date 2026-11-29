@@ -35,7 +35,7 @@ type CohereConfig struct {
 	BaseURL string
 
 	// Model name (default: embed-english-v3.0).
-	// Supported: embed-english-v3.0, embed-multilingual-v3.0, embed-v4.0, etc.
+	// Supported: embed-v5.0-pro, embed-v5.0-fast, embed-v4.0, embed-english-v3.0, etc.
 	Model string
 
 	// Dimension of embeddings (auto-detected from model if 0).
@@ -99,7 +99,7 @@ func NewCohereEmbedder(cfg CohereConfig) (*CohereEmbedder, error) {
 
 	model := cfg.Model
 	if model == "" {
-		model = "embed-english-v3.0"
+		model = "embed-v5.0-fast"
 	}
 
 	dimension := cfg.Dimension
@@ -110,6 +110,8 @@ func NewCohereEmbedder(cfg CohereConfig) (*CohereEmbedder, error) {
 			dimension = 1024
 		case "embed-english-light-v3.0", "embed-multilingual-light-v3.0":
 			dimension = 384
+		case "embed-v5.0-pro", "embed-v5.0-fast":
+			dimension = 2048
 		case "embed-v4.0":
 			dimension = 1536 // Default for v4, can be overridden with output_dimension
 		default:

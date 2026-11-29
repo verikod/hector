@@ -1,15 +1,15 @@
 llms:
   default:
     provider: ollama
-    model: qwen3
+    model: qwen3.8
     # base_url: http://localhost:11434  # Default Ollama address
     max_tokens: 4096
 
-# For thinking models (like deepseek-r1):
+# For another current local model:
 # llms:
 #   default:
 #     provider: ollama
-#     model: deepseek-r1
+#     model: gemma4
 #     thinking:
 #       enabled: true
 
@@ -17,7 +17,7 @@ llms:
 # llms:
 #   default:
 #     provider: ollama
-#     model: codellama:7b
+#     model: qwen3.5
 
 # For vision models:
 # llms:
