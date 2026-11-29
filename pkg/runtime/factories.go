@@ -12,6 +12,7 @@ import (
 	"github.com/verikod/hector/pkg/model"
 	"github.com/verikod/hector/pkg/tool"
 	"github.com/verikod/hector/pkg/tool/commandtool"
+	"github.com/verikod/hector/pkg/tool/datetimetool"
 	"github.com/verikod/hector/pkg/tool/filetool"
 	"github.com/verikod/hector/pkg/tool/todotool"
 	"github.com/verikod/hector/pkg/tool/waittool"
@@ -137,6 +138,9 @@ func createFunctionToolset(name string, cfg *config.ToolConfig) (tool.Toolset, e
 
 	case "wait":
 		t, err = waittool.New()
+
+	case "datetime":
+		t, err = datetimetool.New()
 
 	case "todo_write":
 		// TodoManager is stateless - create a new one for each toolset
