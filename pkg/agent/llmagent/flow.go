@@ -906,7 +906,9 @@ func (f *Flow) findApprovalRequiredToolIDs(resp *model.Response) []string {
 	return ids
 }
 
-// formatToolResult converts tool result to string.
+// formatToolResult converts a tool result map into a string suitable for
+// tool-result metadata and downstream consumers. Structured maps are encoded
+// as valid JSON rather than Go's fmt "%v" map syntax.
 func formatToolResult(result map[string]any) string {
 	if result == nil {
 		return ""
@@ -916,18 +918,35 @@ func formatToolResult(result map[string]any) string {
 	if content, ok := result["content"]; ok {
 		switch v := content.(type) {
 		case string:
-			// Trim whitespace and ensure we have valid content
 			trimmed := strings.TrimSpace(v)
 			if trimmed == "" {
 				return "(no output)"
 			}
 			return trimmed
 		default:
+			if b, err := json.Marshal(v); err == nil {
+				return string(b)
+			}
 			return fmt.Sprintf("%v", v)
 		}
 	}
 
-	// Fallback: simple string conversion
+	// Unwrap single-text MCP tool responses (map[string]any{"result": text})
+	// so JSON payloads from MCP tools remain valid JSON strings directly.
+	if len(result) == 1 {
+		if res, ok := result["result"].(string); ok {
+			trimmed := strings.TrimSpace(res)
+			if trimmed == "" {
+				return "(no output)"
+			}
+			return trimmed
+		}
+	}
+
+	if b, err := json.Marshal(result); err == nil {
+		return string(b)
+	}
+
 	return fmt.Sprintf("%v", result)
 }
 
