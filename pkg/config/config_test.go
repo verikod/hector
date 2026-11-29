@@ -368,3 +368,11 @@ func TestValidateAppConfig_InvalidGuardrailsReference(t *testing.T) {
 		t.Error("Reference to undefined guardrails should cause validation error")
 	}
 }
+
+func TestWaitDoesNotRequireApproval(t *testing.T) {
+	cfg := &config.ToolConfig{Type: config.ToolTypeFunction, Handler: "wait"}
+	cfg.SetDefaults()
+	if cfg.NeedsApproval() {
+		t.Fatal("wait required approval")
+	}
+}

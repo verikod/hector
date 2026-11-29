@@ -121,7 +121,7 @@ func (c *ToolConfig) SetDefaults() {
 			case "web_request":
 				// External requests: require approval (high risk)
 				c.RequireApproval = BoolPtr(true)
-			case "web_fetch", "web_search", "grep_search", "todo_write":
+			case "web_fetch", "web_search", "grep_search", "todo_write", "wait":
 				// Read-only or safe operations: no approval needed
 				c.RequireApproval = BoolPtr(false)
 			default:
@@ -240,10 +240,11 @@ func GetDefaultToolConfigs() map[string]*ToolConfig {
 		},
 
 		"wait": {
-			Type:        ToolTypeFunction,
-			Handler:     "wait",
-			Enabled:     BoolPtr(true),
-			Description: "Wait before the next step. Wait before continuing. Use this when you need to pause and retry a slow or in-progress operation.",
+			Type:            ToolTypeFunction,
+			Handler:         "wait",
+			Enabled:         BoolPtr(true),
+			RequireApproval: BoolPtr(false),
+			Description:     "Wait before the next step. Wait before continuing. Use this when you need to pause and retry a slow or in-progress operation.",
 		},
 
 		// Task management tools
