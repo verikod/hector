@@ -21,7 +21,7 @@ func New() (tool.CallableTool, error) {
 	return functiontool.NewWithValidation(
 		functiontool.Config{
 			Name:        "wait",
-			Description: "Wait before the next step. Wait before continuing. Use this when you need to pause and retry a slow or in-progress operation. seconds is at most 30.",
+			Description: "Wait before continuing. Use this when you need to pause and retry a slow or in-progress operation. seconds is at most 30.",
 		},
 		func(ctx tool.Context, args Args) (map[string]any, error) {
 			seconds := bounded(args.Seconds)

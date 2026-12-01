@@ -1,5 +1,7 @@
 package config
 
+import "fmt"
+
 // CredentialsConfig holds authentication credentials for HTTP requests.
 // Used for MCP tools, API tools, webhook endpoints, and external service integrations.
 //
@@ -54,5 +56,31 @@ func (c *CredentialsConfig) SetDefaults() {
 
 // Validate checks the credentials configuration.
 func (c *CredentialsConfig) Validate() error {
+	switch c.Type {
+	case "bearer":
+		if c.Token == "" {
+			return fmt.Errorf("credentials type %q requires token", c.Type)
+		}
+	case "api_key":
+		if c.APIKey == "" {
+			return fmt.Errorf("credentials type %q requires api_key", c.Type)
+		}
+	case "basic":
+		if c.Username == "" || c.Password == "" {
+			return fmt.Errorf("credentials type %q requires username and password", c.Type)
+		}
+	case "oauth2":
+		if c.TokenURL == "" {
+			return fmt.Errorf("credentials type %q requires token_url", c.Type)
+		}
+		if c.ClientID == "" {
+			return fmt.Errorf("credentials type %q requires client_id", c.Type)
+		}
+		if c.ClientSecret == "" {
+			return fmt.Errorf("credentials type %q requires client_secret", c.Type)
+		}
+	default:
+		return fmt.Errorf("unknown credentials type %q (valid: bearer, api_key, basic, oauth2)", c.Type)
+	}
 	return nil
 }

@@ -92,3 +92,7 @@ ui/dist/*
 ui/node_modules/
 
 fly.toml
+# Local config and secrets — never commit
+config.yaml
+secret
+.env

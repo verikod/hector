@@ -2,6 +2,8 @@ package mcptoolset
 
 import (
 	"regexp"
+	"sort"
+	"strings"
 
 	"github.com/verikod/hector/pkg/agent"
 )
@@ -60,6 +62,22 @@ func resolveValue(value string, meta map[string]string) (string, bool) {
 	return resolved, true
 }
 
+// sessionKey produces a cache key for an HTTP session. All resolved headers are
+// included so that two callers with the same URL but different per-user headers
+// (e.g. tenant routing via X-Tenant-ID) are never merged into the same session.
 func sessionKey(url string, headers map[string]string) string {
-	return url + "\n" + headers["Authorization"]
+	keys := make([]string, 0, len(headers))
+	for k := range headers {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var sb strings.Builder
+	sb.WriteString(url)
+	for _, k := range keys {
+		sb.WriteByte('\n')
+		sb.WriteString(k)
+		sb.WriteByte('=')
+		sb.WriteString(headers[k])
+	}
+	return sb.String()
 }

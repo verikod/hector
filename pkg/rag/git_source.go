@@ -393,7 +393,14 @@ func runGit(repoDir, authTokenEnv string, args ...string) error {
 	if authTokenEnv != "" {
 		token := os.Getenv(authTokenEnv)
 		if token != "" {
-			cmd.Env = append(cmd.Env, fmt.Sprintf("GIT_TOKEN=%s", token))
+			// Inject the token as an HTTP Authorization header via git config env vars.
+			// GIT_TOKEN is not a git-recognized variable; http.extraHeader is the
+			// correct mechanism for bearer-token auth on HTTPS clones.
+			cmd.Env = append(cmd.Env,
+				"GIT_CONFIG_COUNT=1",
+				"GIT_CONFIG_KEY_0=http.extraHeader",
+				fmt.Sprintf("GIT_CONFIG_VALUE_0=Authorization: Bearer %s", token),
+			)
 		}
 	}
 	output, err := cmd.CombinedOutput()

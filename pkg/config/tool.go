@@ -247,7 +247,7 @@ func GetDefaultToolConfigs() map[string]*ToolConfig {
 			Handler:         "wait",
 			Enabled:         BoolPtr(true),
 			RequireApproval: BoolPtr(false),
-			Description:     "Wait before the next step. Wait before continuing. Use this when you need to pause and retry a slow or in-progress operation.",
+			Description:     "Wait before continuing. Use this when you need to pause and retry a slow or in-progress operation.",
 		},
 		"calendar": {
 			Type:            ToolTypeFunction,

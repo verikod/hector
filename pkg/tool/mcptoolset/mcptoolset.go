@@ -106,7 +106,11 @@ type Toolset struct {
 }
 
 // httpAuth is one MCP HTTP session for a resolved URL and caller.
+// mu serializes initialization of this session so that concurrent callers
+// wait on the per-session lock rather than the global toolset lock, allowing
+// sessions for different callers to initialize concurrently.
 type httpAuth struct {
+	mu        sync.Mutex
 	sessionID string
 	tools     []tool.Tool
 	ready     bool
@@ -288,16 +292,19 @@ func (t *Toolset) connectStdio(ctx context.Context) error {
 
 func (t *Toolset) ensureHTTP(ctx agent.ReadonlyContext, url string, headers map[string]string) ([]tool.Tool, error) {
 	sess := t.authSession(url, headers)
-	t.mu.Lock()
+
+	// Lock the session, not the global toolset. This lets concurrent callers
+	// for different sessions (different users, URLs, or headers) initialize in
+	// parallel, while still serializing the one-time setup for each session.
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
+
 	if !sess.ready {
 		if err := t.connectAuthorized(ctx, sess, url, headers); err != nil {
-			t.mu.Unlock()
 			return nil, err
 		}
 	}
-	tools := sess.tools
-	t.mu.Unlock()
-	return tools, nil
+	return sess.tools, nil
 }
 
 func (t *Toolset) authSession(url string, headers map[string]string) *httpAuth {
@@ -475,7 +482,7 @@ func (t *Toolset) fetchOAuth2Token(ctx context.Context) (string, error) {
 	}
 	defer resp.Body.Close()
 
-	body, _ := io.ReadAll(resp.Body)
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20)) // 1 MB limit
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("oauth2: token endpoint returned %d: %s", resp.StatusCode, string(body))
 	}
@@ -492,9 +499,14 @@ func (t *Toolset) fetchOAuth2Token(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("oauth2: token response missing access_token")
 	}
 
-	expiry := time.Now().Add(time.Duration(tokenResp.ExpiresIn)*time.Second - 60*time.Second)
-	if tokenResp.ExpiresIn == 0 {
-		expiry = time.Now().Add(55 * time.Minute) // sensible default
+	var expiry time.Time
+	switch {
+	case tokenResp.ExpiresIn == 0:
+		expiry = time.Now().Add(55 * time.Minute) // sensible default when server omits expires_in
+	case tokenResp.ExpiresIn <= 60:
+		expiry = time.Now().Add(time.Duration(tokenResp.ExpiresIn) * time.Second) // too short to subtract buffer
+	default:
+		expiry = time.Now().Add(time.Duration(tokenResp.ExpiresIn)*time.Second - 60*time.Second)
 	}
 	t.cachedToken = &oauth2Token{accessToken: tokenResp.AccessToken, expiry: expiry}
 
@@ -623,7 +635,7 @@ func (t *Toolset) makeHTTPRequest(ctx context.Context, sess *httpAuth, url strin
 	}
 
 	if httpResp.StatusCode != http.StatusOK {
-		responseBody, _ := io.ReadAll(httpResp.Body)
+		responseBody, _ := io.ReadAll(io.LimitReader(httpResp.Body, 1<<20))
 		return nil, fmt.Errorf("HTTP error %d: %s (response: %s)", httpResp.StatusCode, httpResp.Status, string(responseBody))
 	}
 
@@ -634,7 +646,7 @@ func (t *Toolset) makeHTTPRequest(ctx context.Context, sess *httpAuth, url strin
 	}
 
 	// Regular JSON response
-	responseBody, err := io.ReadAll(httpResp.Body)
+	responseBody, err := io.ReadAll(io.LimitReader(httpResp.Body, 10<<20)) // 10 MB limit
 	if err != nil {
 		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
