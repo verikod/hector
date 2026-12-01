@@ -93,7 +93,6 @@ type Toolset struct {
 	client       *client.Client     // For stdio transport
 	httpClient   *httpclient.Client // For HTTP transports
 	sessionID    string             // For streamable-http transport
-	sessionMu    sync.RWMutex
 	httpMu       sync.Mutex
 	httpSessions map[string]*httpAuth
 	tools        []tool.Tool
