@@ -21,14 +21,15 @@ import (
 //	    Transport("sse").
 //	    Build()
 type MCPBuilder struct {
-	name      string
-	url       string
-	command   string
-	args      []string
-	transport string
-	filter    []string
-	env       map[string]string
-	headers   map[string]string
+	name        string
+	url         string
+	command     string
+	args        []string
+	transport   string
+	filter      []string
+	env         map[string]string
+	headers     map[string]string
+	credentials *config.CredentialsConfig
 }
 
 // NewMCP creates a new MCP toolset builder.
@@ -106,6 +107,18 @@ func (b *MCPBuilder) Env(env map[string]string) *MCPBuilder {
 	return b
 }
 
+// Credentials sets authentication credentials for HTTP transports.
+//
+// Example:
+//
+//	builder.NewMCP("glean").
+//	    URL("https://glean.example.com/mcp").
+//	    Credentials(builder.NewCredentials().Type("bearer").Token("tok").Build())
+func (b *MCPBuilder) Credentials(creds *config.CredentialsConfig) *MCPBuilder {
+	b.credentials = creds
+	return b
+}
+
 // Build creates the MCP toolset.
 //
 // Returns an error if required parameters are missing.
@@ -123,6 +136,7 @@ func (b *MCPBuilder) Build() (*mcptoolset.Toolset, error) {
 		cfg.URL = b.url
 		cfg.Transport = b.transport
 		cfg.Headers = b.headers
+		cfg.Credentials = b.credentials
 
 	case "stdio":
 		if b.command == "" {
@@ -170,6 +184,7 @@ func MCPFromConfig(name string, cfg *config.ToolConfig) *MCPBuilder {
 	b.env = cfg.Env
 	b.filter = cfg.Filter
 	b.headers = cfg.Headers
+	b.credentials = cfg.Credentials
 
 	if cfg.Transport != "" {
 		b.transport = cfg.Transport

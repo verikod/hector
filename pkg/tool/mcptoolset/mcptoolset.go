@@ -19,6 +19,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +28,7 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 
 	"github.com/verikod/hector/pkg/agent"
+	"github.com/verikod/hector/pkg/config"
 	"github.com/verikod/hector/pkg/httpclient"
 	"github.com/verikod/hector/pkg/tool"
 )
@@ -68,6 +70,19 @@ type Config struct {
 
 	// SSETimeout for SSE response reading (default: 5m).
 	SSETimeout time.Duration
+
+	// Credentials configures authentication for HTTP transports.
+	Credentials *config.CredentialsConfig
+}
+
+// oauth2Token holds a cached OAuth2 access token with its expiry.
+type oauth2Token struct {
+	accessToken string
+	expiry      time.Time
+}
+
+func (t *oauth2Token) valid() bool {
+	return t != nil && t.accessToken != "" && time.Now().Before(t.expiry)
 }
 
 // Toolset is an MCP-backed toolset with lazy initialization.
@@ -84,6 +99,10 @@ type Toolset struct {
 	tools        []tool.Tool
 	connected    bool
 	filterSet    map[string]bool
+
+	// OAuth2 token cache
+	tokenMu     sync.Mutex
+	cachedToken *oauth2Token
 }
 
 // httpAuth is one MCP HTTP session for a resolved URL and caller.
@@ -423,6 +442,95 @@ type jsonRPCError struct {
 	Message string `json:"message"`
 }
 
+// fetchOAuth2Token acquires an access token via the OAuth2 Client Credentials grant.
+// The result is cached and reused until 60 seconds before expiry.
+func (t *Toolset) fetchOAuth2Token(ctx context.Context) (string, error) {
+	t.tokenMu.Lock()
+	defer t.tokenMu.Unlock()
+
+	if t.cachedToken.valid() {
+		return t.cachedToken.accessToken, nil
+	}
+
+	creds := t.cfg.Credentials
+	formVals := url.Values{
+		"grant_type":    {"client_credentials"},
+		"client_id":     {creds.ClientID},
+		"client_secret": {creds.ClientSecret},
+	}
+	if len(creds.Scopes) > 0 {
+		formVals.Set("scope", strings.Join(creds.Scopes, " "))
+	}
+
+	req, err := http.NewRequestWithContext(ctx, "POST", creds.TokenURL,
+		strings.NewReader(formVals.Encode()))
+	if err != nil {
+		return "", fmt.Errorf("oauth2: failed to create token request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("oauth2: token request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("oauth2: token endpoint returned %d: %s", resp.StatusCode, string(body))
+	}
+
+	var tokenResp struct {
+		AccessToken string `json:"access_token"`
+		ExpiresIn   int    `json:"expires_in"`
+		TokenType   string `json:"token_type"`
+	}
+	if err := json.Unmarshal(body, &tokenResp); err != nil {
+		return "", fmt.Errorf("oauth2: failed to parse token response: %w", err)
+	}
+	if tokenResp.AccessToken == "" {
+		return "", fmt.Errorf("oauth2: token response missing access_token")
+	}
+
+	expiry := time.Now().Add(time.Duration(tokenResp.ExpiresIn)*time.Second - 60*time.Second)
+	if tokenResp.ExpiresIn == 0 {
+		expiry = time.Now().Add(55 * time.Minute) // sensible default
+	}
+	t.cachedToken = &oauth2Token{accessToken: tokenResp.AccessToken, expiry: expiry}
+
+	slog.Debug("MCP OAuth2 token acquired", "source", t.cfg.Name, "expires_in", tokenResp.ExpiresIn)
+	return t.cachedToken.accessToken, nil
+}
+
+// applyCredentials sets the Authorization (or API key) header on the request.
+// For oauth2, it fetches/caches a token via Client Credentials grant.
+func (t *Toolset) applyCredentials(ctx context.Context, req *http.Request) error {
+	creds := t.cfg.Credentials
+	if creds == nil {
+		return nil
+	}
+
+	switch creds.Type {
+	case "bearer":
+		req.Header.Set("Authorization", "Bearer "+creds.Token)
+	case "api_key":
+		header := creds.APIKeyHeader
+		if header == "" {
+			header = "X-API-Key"
+		}
+		req.Header.Set(header, creds.APIKey)
+	case "basic":
+		req.SetBasicAuth(creds.Username, creds.Password)
+	case "oauth2":
+		token, err := t.fetchOAuth2Token(ctx)
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	return nil
+}
+
 // makeHTTPRequest sends a JSON-RPC request over HTTP.
 // Uses Hector's httpclient with retry/backoff for rate limit handling.
 func (t *Toolset) makeHTTPRequest(ctx context.Context, sess *httpAuth, url string, headers map[string]string, method string, params any) (*jsonRPCResponse, error) {
@@ -453,6 +561,11 @@ func (t *Toolset) makeHTTPRequest(ctx context.Context, sess *httpAuth, url strin
 		httpReq.Header.Set("mcp-session-id", sess.sessionID)
 	}
 
+	// Apply auth credentials (bearer, api_key, basic, oauth2)
+	if err := t.applyCredentials(ctx, httpReq); err != nil {
+		return nil, fmt.Errorf("failed to apply credentials: %w", err)
+	}
+
 	// Use Hector's httpclient with retry/backoff
 	httpResp, err := t.httpClient.Do(httpReq)
 	if err != nil {
@@ -475,6 +588,38 @@ func (t *Toolset) makeHTTPRequest(ctx context.Context, sess *httpAuth, url strin
 	// Extract session ID from response header (for streamable-http transport)
 	if newSessionID := httpResp.Header.Get("mcp-session-id"); newSessionID != "" && sess != nil {
 		sess.sessionID = newSessionID
+	}
+
+	// On 401, invalidate any cached OAuth2 token and retry once with a fresh one.
+	if httpResp.StatusCode == http.StatusUnauthorized &&
+		t.cfg.Credentials != nil && t.cfg.Credentials.Type == "oauth2" {
+		httpResp.Body.Close()
+		t.tokenMu.Lock()
+		t.cachedToken = nil
+		t.tokenMu.Unlock()
+		slog.Debug("MCP OAuth2 token expired, refreshing", "source", t.cfg.Name)
+
+		// Rebuild request (body reader was consumed)
+		httpReq2, err := http.NewRequestWithContext(ctx, "POST", url, strings.NewReader(string(body)))
+		if err != nil {
+			return nil, fmt.Errorf("failed to rebuild request after 401: %w", err)
+		}
+		httpReq2.Header.Set("Content-Type", "application/json")
+		httpReq2.Header.Set("Accept", "application/json, text/event-stream")
+		for key, value := range headers {
+			httpReq2.Header.Set(key, value)
+		}
+		if sess != nil && sess.sessionID != "" {
+			httpReq2.Header.Set("mcp-session-id", sess.sessionID)
+		}
+		if err := t.applyCredentials(ctx, httpReq2); err != nil {
+			return nil, fmt.Errorf("failed to apply refreshed credentials: %w", err)
+		}
+		httpResp, err = t.httpClient.Do(httpReq2)
+		if err != nil {
+			return nil, fmt.Errorf("request failed after token refresh: %w", err)
+		}
+		defer httpResp.Body.Close()
 	}
 
 	if httpResp.StatusCode != http.StatusOK {

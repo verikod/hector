@@ -50,6 +50,9 @@ type ToolConfig struct {
 	// and is filled from the current user message metadata.
 	Headers map[string]string `yaml:"headers,omitempty" json:"headers,omitempty" jsonschema:"title=Headers,description=HTTP headers for the MCP server. Values may use {metadata:name}"`
 
+	// Credentials configures authentication for HTTP MCP servers.
+	Credentials *CredentialsConfig `yaml:"credentials,omitempty" json:"credentials,omitempty" jsonschema:"title=Credentials,description=Authentication credentials for HTTP MCP servers"`
+
 	// Function-specific configuration
 	// Handler is the function name (for type: function).
 	Handler string `yaml:"handler,omitempty" json:"handler,omitempty" jsonschema:"title=Handler,description=Function name (for type=function)"`
