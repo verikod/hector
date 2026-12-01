@@ -51,6 +51,13 @@ type LLMConfig struct {
 
 	// Thinking enables extended thinking (Claude).
 	Thinking *ThinkingConfig `yaml:"thinking,omitempty" json:"thinking,omitempty" jsonschema:"title=Thinking Configuration,description=Extended thinking configuration (Claude)"`
+
+	// UseChatCompletions forces the OpenAI provider to use /chat/completions
+	// instead of /responses. Required for Azure OpenAI and other compatible gateways.
+	UseChatCompletions bool `yaml:"use_chat_completions,omitempty" json:"use_chat_completions,omitempty" jsonschema:"title=Use Chat Completions,description=Use /chat/completions API instead of /responses (for Azure OpenAI and compatible gateways)"`
+
+	// Headers are extra HTTP headers sent with every LLM request.
+	Headers map[string]string `yaml:"headers,omitempty" json:"headers,omitempty" jsonschema:"title=Headers,description=Extra HTTP headers sent with every LLM request"`
 }
 
 // ThinkingConfig configures extended thinking (Claude).

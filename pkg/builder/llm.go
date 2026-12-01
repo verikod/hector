@@ -36,6 +36,8 @@ type LLMBuilder struct {
 	enableThinking      bool
 	thinkingBudget      int
 	maxToolOutputLength int
+	useChatCompletions  bool
+	headers             map[string]string
 }
 
 // NewLLM creates a new LLM builder.
@@ -239,6 +241,8 @@ func (b *LLMBuilder) Build() (model.LLM, error) {
 			BaseURL:            b.baseURL,
 			Timeout:            b.timeout,
 			MaxRetries:         b.maxRetries,
+			UseChatCompletions: b.useChatCompletions,
+			Headers:            b.headers,
 		}
 		if b.enableThinking {
 			cfg.EnableReasoning = true
@@ -324,6 +328,8 @@ func LLMFromConfig(cfg *config.LLMConfig) *LLMBuilder {
 	b.temperature = cfg.Temperature
 	b.temperatureEnabled = cfg.TemperatureEnabled
 	b.maxToolOutputLength = cfg.MaxToolOutputLength
+	b.useChatCompletions = cfg.UseChatCompletions
+	b.headers = cfg.Headers
 
 	if cfg.BaseURL != "" {
 		b.baseURL = cfg.BaseURL

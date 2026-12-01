@@ -73,6 +73,8 @@ type Config struct {
 	MaxToolOutputLength int
 	EnableReasoning     bool
 	ReasoningBudget     int // Maps to reasoning.effort: low/medium/high
+	UseChatCompletions  bool // Use /chat/completions instead of /responses (for Azure OpenAI and other compatible gateways)
+	Headers             map[string]string // Extra HTTP headers sent with every request
 }
 
 // Option configures the OpenAI client.
@@ -127,6 +129,8 @@ type Client struct {
 	temperatureEnabled  *bool
 	enableReasoning     bool
 	reasoningBudget     int
+	useChatCompletions  bool
+	extraHeaders        map[string]string
 }
 
 // New creates a new OpenAI client.
@@ -180,6 +184,8 @@ func New(cfg Config) (*Client, error) {
 		temperatureEnabled:  cfg.TemperatureEnabled,
 		enableReasoning:     cfg.EnableReasoning,
 		reasoningBudget:     reasoningBudget,
+		useChatCompletions:  cfg.UseChatCompletions,
+		extraHeaders:        cfg.Headers,
 	}, nil
 }
 
@@ -203,6 +209,16 @@ func (c *Client) Provider() model.Provider {
 //   - Yields multiple partial Responses (Partial=true) for real-time UI updates
 //   - Finally yields aggregated Response (Partial=false) for session persistence
 func (c *Client) GenerateContent(ctx context.Context, req *model.Request, stream bool) iter.Seq2[*model.Response, error] {
+	if c.useChatCompletions {
+		if stream {
+			return c.generateChatStream(ctx, req)
+		}
+		return func(yield func(*model.Response, error) bool) {
+			resp, err := c.generateChat(ctx, req)
+			yield(resp, err)
+		}
+	}
+
 	if stream {
 		return c.generateStream(ctx, req)
 	}
@@ -634,6 +650,9 @@ func (c *Client) responsesURL() string {
 func (c *Client) setHeaders(req *http.Request) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	for k, v := range c.extraHeaders {
+		req.Header.Set(k, v)
+	}
 }
 
 // buildRequest creates an API request from model.Request.
