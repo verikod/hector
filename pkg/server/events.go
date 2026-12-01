@@ -20,6 +20,11 @@ const (
 	metaKeyTransfer  = "hector:transfer_to_agent"
 )
 
+// anonymousUserID is the fixed identity assigned to unauthenticated requests.
+// Using a constant avoids merging distinct anonymous callers under a mutable
+// "default" name that could collide with a real user account.
+const anonymousUserID = "anonymous"
+
 // invocationMeta contains metadata for an invocation.
 type invocationMeta struct {
 	userID    string
@@ -45,23 +50,27 @@ func toInvocationMeta(ctx context.Context, reqCtx *a2asrv.RequestContext) invoca
 		meta.eventMeta["taskId"] = string(reqCtx.TaskID)
 	}
 
-	// Check for auth from context (Highest Priority)
-	// This ensures that if the request was authenticated (e.g. by API key),
-	// the session is bound to that user ID.
+	// Identity is derived exclusively from server-validated credentials (Issue #2).
+	// A2A message metadata is caller-controlled and carries no identity guarantees;
+	// allowing metadata["user_id"] to override a JWT claim would let any caller
+	// rebind to another user's sessions and tasks.
 	if claims := auth.ClaimsFromContext(ctx); claims != nil {
 		meta.userID = claims.Subject
 	}
 
-	// Extract user ID from message metadata (Override if explicitly provided in A2A message)
+	// Log and discard any client-supplied user_id — always, even for unauthenticated
+	// requests. If your deployment needs per-user routing without JWTs, issue real
+	// tokens; relying on caller-supplied metadata is inherently insecure.
 	if reqCtx.Message != nil && reqCtx.Message.Metadata != nil {
-		if uid, ok := reqCtx.Message.Metadata["user_id"].(string); ok {
-			meta.userID = uid
+		if uid, ok := reqCtx.Message.Metadata["user_id"].(string); ok && uid != "" {
+			slog.Warn("ignored client-supplied user_id in message metadata",
+				"authenticated_subject", meta.userID,
+				"reason", "metadata is caller-controlled and must not bind identity")
 		}
 	}
 
-	// Default user ID
 	if meta.userID == "" {
-		meta.userID = "default"
+		meta.userID = anonymousUserID
 	}
 
 	return meta
