@@ -84,17 +84,22 @@ func LoadAppConfigWithLean(path string) (*AppConfigLoadResult, error) {
 		return nil, fmt.Errorf("failed to read config file: %w", err)
 	}
 
-	expandedData := os.ExpandEnv(string(data))
+	// Marshal lean JSON from raw (unexpanded) YAML so that ${VAR} placeholders
+	// are preserved in DB storage rather than storing the resolved secret values.
+	var rawCfg AppConfig
+	if err := yaml.Unmarshal(data, &rawCfg); err != nil {
+		return nil, fmt.Errorf("failed to parse config: %w", err)
+	}
+	leanJSON, err := json.Marshal(&rawCfg)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal lean config: %w", err)
+	}
 
+	// Expand env vars for the runtime config only.
+	expandedData := os.ExpandEnv(string(data))
 	var cfg AppConfig
 	if err := yaml.Unmarshal([]byte(expandedData), &cfg); err != nil {
 		return nil, fmt.Errorf("failed to parse config: %w", err)
-	}
-
-	// Marshal lean JSON before applying defaults
-	leanJSON, err := json.Marshal(&cfg)
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal lean config: %w", err)
 	}
 
 	// Apply defaults and validate
